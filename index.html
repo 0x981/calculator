@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Scientific Calculator</title>
+<style>
+*{box-sizing:border-box}html{background:#000;color-scheme:dark;-webkit-text-size-adjust:100%;text-size-adjust:100%}body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:start center;padding:12px;background:#000;font-family:Arial,sans-serif}main{width:min(100%,830px)}svg{display:block;width:100%;height:auto;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation}svg text{font-family:Arial,sans-serif;pointer-events:none}g[role=button],g[role=radio]{cursor:pointer;outline:none}g[role=button]:focus-visible .face,g[role=radio]:focus-visible .radio-outline{stroke:#174c89;stroke-width:2.5}g[role=button]:active .face,g[role=button].selected .face{fill:url(#pressed);stroke:#486e99}g[role=button]:hover .face{stroke:#42668b}#digits{font-variant-numeric:tabular-nums}#calc[hidden]{display:none}#reopen{background:#c9d6e3;border:1px solid #6c849a;color:#142638;padding:9px 16px;font:14px Arial;cursor:pointer}#reopen[hidden]{display:none}@media(max-width:480px){body{padding:5px}}
+</style>
+</head>
+<body><main>
+<svg id="calc" viewBox="0 0 830 374" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Scientific calculator">
+<defs>
+ <linearGradient id="panel" x2="0" y2="1"><stop stop-color="#b6c8d8"/><stop offset=".13" stop-color="#d3dfe9"/><stop offset="1" stop-color="#c6d5e3"/></linearGradient>
+ <linearGradient id="key" x2="0" y2="1"><stop stop-color="#f5f8fb"/><stop offset="1" stop-color="#d5e1ed"/></linearGradient>
+ <linearGradient id="memoryKey" x2="0" y2="1"><stop stop-color="#dce6ef"/><stop offset="1" stop-color="#bfcfdf"/></linearGradient>
+ <linearGradient id="pressed" x2="0" y2="1"><stop stop-color="#a9c2da"/><stop offset="1" stop-color="#d2e3f2"/></linearGradient>
+ <clipPath id="screenClip"><rect x="81" y="56" width="598" height="24"/></clipPath>
+</defs>
+<rect x=".5" y=".5" width="829" height="373" rx="4" fill="url(#panel)" stroke="#8196a9"/>
+<path d="M4 3H826" stroke="#eef4f9"/>
+<text x="13" y="25" font-size="14" fill="#526779">Calculator</text>
+<g aria-hidden="true"><rect x="20" y="53" width="48" height="30" fill="#c6d5e3" stroke="#8293a3"/><path d="M21 82V54H67" fill="none" stroke="#728494" stroke-width="2"/><path d="M21 82H67V54" fill="none" stroke="#f1f5f8" stroke-width="2"/>
+<rect x="78" y="53" width="604" height="30" fill="#fff" stroke="#8293a3"/><path d="M79 82V54H681" fill="none" stroke="#738292" stroke-width="2"/><path d="M79 82H681V54" fill="none" stroke="#f7fafc" stroke-width="2"/></g>
+<text id="memoryMark" x="44" y="68" dominant-baseline="central" text-anchor="middle" font-size="12" fill="#34485c"></text>
+<g clip-path="url(#screenClip)"><text id="digits" x="675" y="68" dominant-baseline="central" text-anchor="end" font-size="17" fill="#17232e" role="status" aria-live="polite">0</text></g>
+<g id="modes" role="radiogroup" aria-label="Angle mode"></g><g id="keys"></g>
+</svg><button id="reopen" hidden>Calculator</button>
+</main>
+<script>
+'use strict';
+// A standalone arithmetic engine. No external dependencies or network requests.
+class Arithmetic {
+  constructor(){this.mode='Degrees';this.inverse=false;this.scientific=false;this.memory=0;this.clear();}
+  frame(){return {total:null,op:null,last:null};}
+  clear(){this.context=this.frame();this.parents=[];this.value=0;this.entry='0';this.state='fresh';this.error=false;this.inverse=false;}
+  read(){return this.state==='typing'?Number(this.entry):this.value;}
+  set(n){if(!Number.isFinite(n))throw Error('Math error');this.value=Object.is(n,-0)?0:n;this.entry=String(this.value);this.state='result';}
+  digit(k){if(this.error)this.clear();if(this.state!=='typing'){if(this.state==='result'&&!this.context.op&&!this.parents.length)this.context=this.frame();this.entry='0';this.state='typing';}
+    if(k==='.'){if(!this.entry.includes('.'))this.entry+='.';return;}
+    if(this.entry.replace(/[-.]/g,'').length>=16)return;
+    if(this.entry==='0')this.entry=k;else if(this.entry==='-0')this.entry='-'+k;else this.entry+=k;}
+  binary(a,op,b){switch(op){case '+':return a+b;case '-':return a-b;case '*':return a*b;case '/':return a/b;case 'pow':return a**b;case 'root':return a<0&&Number.isInteger(b)&&Math.abs(b%2)===1?-((-a)**(1/b)):a**(1/b);case 'mod':return a%b;case 'exp':return a*10**b;default:throw Error('Unknown operation');}}
+  operator(op){let f=this.context;if(this.state==='waiting'){f.op=op;return;}let n=this.read();if(f.op&&f.total!==null)n=this.binary(f.total,f.op,n);this.set(n);f.total=n;f.op=op;f.last=null;this.state='waiting';}
+  equals(){let f=this.context,n=this.read();if(f.op!==null){const b=this.state==='waiting'?f.total:n;const a=f.total;n=this.binary(a,f.op,b);f.last={op:f.op,b};f.total=null;f.op=null;}else if(f.last&&this.state==='result'){n=this.binary(n,f.last.op,f.last.b);}this.set(n);}
+  open(){if(this.state!=='waiting'&&this.state!=='fresh'&&!(this.state==='typing'&&this.entry==='0'))this.operator('*');this.parents.push(this.context);this.context=this.frame();this.value=0;this.entry='0';this.state='fresh';}
+  close(){if(!this.parents.length)return;if(this.context.op)this.equals();const n=this.read();this.context=this.parents.pop();this.set(n);}
+  sign(){if(this.state==='waiting'||this.state==='fresh'){this.entry='-0';this.state='typing';return;}if(this.state==='typing'){this.entry=this.entry.startsWith('-')?this.entry.slice(1):'-'+this.entry;}else this.set(-this.read());}
+  back(){if(this.state==='typing'){this.entry=this.entry.slice(0,-1);if(!this.entry||this.entry==='-')this.entry='0';}}
+  clearEntry(){if(this.error){this.clear();return;}this.value=0;this.entry='0';this.state='typing';}
+  angle(x){return this.mode==='Degrees'?x*Math.PI/180:this.mode==='Gradients'?x*Math.PI/200:x;}
+  unangle(x){return this.mode==='Degrees'?x*180/Math.PI:this.mode==='Gradients'?x*200/Math.PI:x;}
+  unary(k){const x=this.read(),i=this.inverse;let y;
+    switch(k){
+    case 'sin':y=i?this.unangle(Math.asin(x)):Math.sin(this.angle(x));break;
+    case 'cos':y=i?this.unangle(Math.acos(x)):Math.cos(this.angle(x));break;
+    case 'tan':y=i?this.unangle(Math.atan(x)):Math.tan(this.angle(x));break;
+    case 'sinh':y=i?Math.asinh(x):Math.sinh(x);break;
+    case 'cosh':y=i?Math.acosh(x):Math.cosh(x);break;
+    case 'tanh':y=i?Math.atanh(x):Math.tanh(x);break;
+    case 'ln':y=i?Math.exp(x):Math.log(x);break;
+    case 'log':y=i?10**x:Math.log10(x);break;
+    case 'square':y=x*x;break;case 'cube':y=x*x*x;break;
+    case 'sqrt':y=Math.sqrt(x);break;case 'cbrt':y=Math.cbrt(x);break;
+    case 'recip':y=1/x;break;case 'ten':y=10**x;break;
+    case 'int':y=Math.trunc(x);break;case 'percent':y=x/100;break;
+    case 'factorial':if(x<0||x>170||!Number.isInteger(x))throw Error('Math error');y=1;for(let j=2;j<=x;j++)y*=j;break;
+    case 'dms':{let a=Math.abs(x),d=Math.floor(a);if(i){let mm=(a-d)*100,m=Math.floor(mm+1e-8),s=(mm-m)*100;y=Math.sign(x)*(d+m/60+s/3600);}else{let mm=(a-d)*60,m=Math.floor(mm),s=(mm-m)*60;y=Math.sign(x)*(d+m/100+s/10000);}break;}
+    default:throw Error('Unknown function');}this.set(y);}
+  press(k){if(k==='C'){this.clear();return;}if(k==='FE'){this.scientific=!this.scientific;return;}if(k==='inv'){this.inverse=!this.inverse;return;}if(['Degrees','Radians','Gradients'].includes(k)){this.mode=k;return;}if(this.error&&!/^[0-9.]$/.test(k)&&k!=='CE')return;
+    try{if(/^[0-9.]$/.test(k))this.digit(k);else if(['+','-','*','/','pow','root','mod','exp'].includes(k))this.operator(k);else if(k==='=')this.equals();else if(k==='(')this.open();else if(k===')')this.close();else if(k==='sign')this.sign();else if(k==='back')this.back();else if(k==='CE')this.clearEntry();else if(k==='pi')this.set(Math.PI);else if(k==='MC')this.memory=0;else if(k==='MR')this.set(this.memory);else if(k==='MS')this.memory=this.read();else if(k==='M+')this.memory+=this.read();else if(k==='M-')this.memory-=this.read();else this.unary(k);}catch(e){this.error=true;this.value=NaN;this.state='result';}}
+  display(){if(this.error)return 'Error';if(this.state==='typing'&&!this.scientific)return this.entry;let n=this.read();if(n===0)return this.scientific?'0.e+0':'0';if(this.scientific)return n.toExponential(12).replace(/(\.\d*?[1-9])0+e/,'$1e').replace(/\.0+e/,'e');return String(Number(n.toPrecision(14)));}
+}
+const engine=new Arithmetic();
+const NS='http://www.w3.org/2000/svg';
+const svg=document.getElementById('calc'),keyLayer=document.getElementById('keys'),modeLayer=document.getElementById('modes');
+function el(name,attrs={},text){let node=document.createElementNS(NS,name);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);if(text!==undefined)node.textContent=text;return node;}
+const radioDots=new Map(),keyNodes=new Map();
+function activate(g,fn){g.addEventListener('click',fn);g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();fn();}});}
+function button(id,label,x,y,w=58,h=35,memory=false){const g=el('g',{role:'button',tabindex:'0','aria-label':label,'data-key':id});g.append(el('rect',{x,y,width:w,height:h,rx:0.6,fill:memory?'url(#memoryKey)':'url(#key)',stroke:'#8296a8','stroke-width':1,class:'face'}));g.append(el('path',{d:`M${x+2} ${y+h-2}V${y+2}H${x+w-2}`,fill:'none',stroke:'#f9fbfd','stroke-width':1}));g.append(el('text',{x:x+w/2,y:y+h/2,'text-anchor':'middle','dominant-baseline':'central','font-size':15,fill:'#152738'},label));keyLayer.append(g);keyNodes.set(id,g);activate(g,()=>act(id));}
+function radio(mode,x){let g=el('g',{role:'radio',tabindex:'0','aria-label':mode,'aria-checked':'false','data-mode':mode});g.append(el('rect',{x:x-10,y:92,width:93,height:29,fill:'transparent'}));g.append(el('circle',{cx:x,cy:107,r:7.3,fill:'#fff',stroke:'#617385','stroke-width':1.2,class:'radio-outline'}));let dot=el('circle',{cx:x,cy:107,r:4.15,fill:'#263849'});g.append(dot);g.append(el('text',{x:x+11,y:107,'dominant-baseline':'central','font-size':13,fill:'#253a4a'},mode));radioDots.set(mode,{g,dot});modeLayer.append(g);activate(g,()=>act(mode));}
+radio('Degrees',31);radio('Radians',124);radio('Gradients',217);
+const xs=Array.from({length:10},(_,i)=>28+i*66);const ys=[133,177,221,265,309];
+[['MC','MC'],['MR','MR'],['MS','MS'],['M+','M+'],['M-','M-']].forEach(([id,label],i)=>button(id,label,xs[5+i],90,58,35,true));
+button('close','Close',698,53,112,30);button('copy','Copy',698,90,112,35);
+const rows=[ [null,['inv','Inv'],['ln','ln'],['(','('],[')',')'],['back','←'],['CE','CE'],['C','C'],['sign','+/−'],['sqrt','√']], [['int','int'],['sinh','sinh'],['sin','sin'],['square','x²'],['factorial','n!'],['7','7'],['8','8'],['9','9'],['/','/'],['percent','%']], [['dms','dms'],['cosh','cosh'],['cos','cos'],['pow','xʸ'],['root','ʸ√x'],['4','4'],['5','5'],['6','6'],['*','*'],['recip','1/x']], [['pi','π'],['tanh','tanh'],['tan','tan'],['cube','x³'],['cbrt','³√x'],['1','1'],['2','2'],['3','3'],['-','-'],['=','=']], [['FE','F-E'],['exp','Exp'],['mod','Mod'],['log','Log'],['ten','10ˣ'],['0','0'],null,['.','.'],['+','+'],null] ];
+rows.forEach((row,r)=>row.forEach((v,c)=>{if(v)button(v[0],v[1],xs[c],ys[r],v[0]==='0'?124:58,v[0]==='='?79:35);}));
+const screen=document.getElementById('digits');
+function render(){const text=engine.display();screen.textContent=text;screen.setAttribute('font-size',String(Math.min(17,560/Math.max(1,text.length)*1.5)));document.getElementById('memoryMark').textContent=engine.memory!==0?'M':'';for(const [mode,{g,dot}] of radioDots){const on=mode===engine.mode;dot.setAttribute('visibility',on?'visible':'hidden');g.setAttribute('aria-checked',String(on));}for(const [id,on] of [['inv',engine.inverse],['FE',engine.scientific]]){const g=keyNodes.get(id);g.classList.toggle('selected',on);g.setAttribute('aria-pressed',String(on));}}
+async function copy(){const value=engine.display();try{await navigator.clipboard.writeText(value);}catch{const t=document.createElement('textarea');t.value=value;t.style.cssText='position:fixed;left:-1000px;top:0';document.body.append(t);t.select();try{document.execCommand('copy');}catch{}t.remove();}}
+function act(id){if(id==='copy'){copy();return;}if(id==='close'){svg.hidden=true;svg.style.display='none';document.getElementById('reopen').hidden=false;return;}engine.press(id);render();}
+document.getElementById('reopen').addEventListener('click',()=>{svg.hidden=false;svg.style.display='';document.getElementById('reopen').hidden=true;});
+document.addEventListener('keydown',e=>{if(e.ctrlKey||e.altKey||e.metaKey||svg.hidden)return;if(/^[0-9]$/.test(e.key)){e.preventDefault();act(e.key);}else if(e.key==='Backspace'){e.preventDefault();}});
+render();
+</script></body></html>
